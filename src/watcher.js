@@ -1,103 +1,187 @@
 import { checkDomain } from "./domainChecker.js";
 import {
-  getAllWatchedDomains,
-  updateDomainStatus,
+  getActiveWatchedDomains,
+  prepareUpdateDomainCheck,
+  prepareUpdateDomainError,
 } from "./database.js";
-import { sendMessage } from "./telegram.js";
+import { escapeHtml, sendMessage } from "./telegram.js";
+import { registerUrlButtons } from "./formatters.js";
+
+function availableAlertMarkup(watched) {
+  const rows = [registerUrlButtons(watched.domain)];
+
+  if (watched.id !== undefined && watched.id !== null) {
+    rows.push([
+      {
+        text: "🗑️ Stop Tracking",
+        callback_data: `w:rm:${watched.id}`,
+      },
+    ]);
+  }
+
+  return { inline_keyboard: rows };
+}
 
 export async function checkWatchedDomains(env) {
   console.log("🔎 Checking watched domains...");
 
-  const domains = await getAllWatchedDomains(env);
+  const domains = await getActiveWatchedDomains(env);
 
   if (domains.length === 0) {
-    console.log("📭 No watched domains.");
-    return;
+    console.log("📭 No active watched domains.");
+    return { checkedDomains: 0, notified: 0, errors: 0 };
   }
 
+  // Group watchers by domain so each unique domain is queried once per run
+  const watchersByDomain = new Map();
+
   for (const watched of domains) {
-    console.log(`🌐 Checking ${watched.domain}`);
-
-    const result = await checkDomain(watched.domain);
-
-    console.log(
-      `${watched.domain}: ${result.status}`,
-    );
-
-    if (
-      result.status !== "available" &&
-      result.status !== "registered"
-    ) {
-      console.error(
-        `⚠️ Could not determine status for ${watched.domain}: ${result.error}`,
-      );
-
-      continue;
+    if (!watchersByDomain.has(watched.domain)) {
+      watchersByDomain.set(watched.domain, []);
     }
 
-    const previousStatus = watched.status;
+    watchersByDomain.get(watched.domain).push(watched);
+  }
 
-    if (result.status === "available") {
-      if (previousStatus === "registered") {
-        await sendMessage(
-          env,
-          watched.user_id,
-          `🎉 GOOD NEWS!
+  const statements = [];
+  let notifiedCount = 0;
+  let errorCount = 0;
 
-🌐 ${watched.domain}
+  for (const [domain, watchers] of watchersByDomain.entries()) {
+    console.log(`🌐 Checking ${domain} (${watchers.length} watcher(s))`);
 
-✅ AVAILABLE!
+    const result = await checkDomain(domain);
+    const checkedAt = new Date().toISOString();
 
-This domain is now available.
+    console.log(`${domain}: ${result.status}`);
 
-You can register it before someone else does.`,
-        );
-      } else {
-        await sendMessage(
-          env,
-          watched.user_id,
-          `🔎 Domain Availability Check
+    if (result.status !== "available" && result.status !== "registered") {
+      errorCount += 1;
+      console.error(
+        `⚠️ Could not determine status for ${domain}: ${result.error}`,
+      );
 
-🌐 ${watched.domain}
-
-✅ AVAILABLE!
-
-This domain is currently available.`,
+      for (const watched of watchers) {
+        statements.push(
+          prepareUpdateDomainError(env, {
+            userId: watched.user_id,
+            domain: watched.domain,
+            lastCheckedAt: checkedAt,
+            lastError: result.error || `Unexpected status: ${result.status}`,
+          }),
         );
       }
 
-      await updateDomainStatus(
-        env,
-        watched.user_id,
-        watched.domain,
-        "available",
-      );
+      continue;
+    }
+
+    if (result.status === "available") {
+      for (const watched of watchers) {
+        const wasNotified = Number(watched.notified) === 1;
+
+        if (!wasNotified) {
+          try {
+            await sendMessage(
+              env,
+              watched.user_id,
+              `🎉 <b>GOOD NEWS!</b>\n\n🌐 <code>${escapeHtml(watched.domain)}</code>\n\n✅ This domain appears to be <b>AVAILABLE</b> now!\nRegister it before someone else does.`,
+              {
+                parse_mode: "HTML",
+                reply_markup: availableAlertMarkup(watched),
+              },
+            );
+
+            notifiedCount += 1;
+            statements.push(
+              prepareUpdateDomainCheck(env, {
+                userId: watched.user_id,
+                domain: watched.domain,
+                status: "available",
+                notified: true,
+                registrar: null,
+                registeredAt: null,
+                expiresAt: null,
+                rdapStatus: null,
+                lastCheckedAt: checkedAt,
+                lastError: null,
+              }),
+            );
+          } catch (error) {
+            errorCount += 1;
+            console.error(
+              `⚠️ Failed to notify user ${watched.user_id} for ${watched.domain}: ${error.message}`,
+            );
+
+            // Keep notified = 0 so a future run retries notification
+            statements.push(
+              prepareUpdateDomainCheck(env, {
+                userId: watched.user_id,
+                domain: watched.domain,
+                status: "available",
+                notified: false,
+                registrar: null,
+                registeredAt: null,
+                expiresAt: null,
+                rdapStatus: null,
+                lastCheckedAt: checkedAt,
+                lastError: `Notify failed: ${error.message}`,
+              }),
+            );
+          }
+
+          continue;
+        }
+
+        // Already notified: refresh last_checked_at and clear prior errors
+        statements.push(
+          prepareUpdateDomainCheck(env, {
+            userId: watched.user_id,
+            domain: watched.domain,
+            status: "available",
+            notified: true,
+            registrar: null,
+            registeredAt: null,
+            expiresAt: null,
+            rdapStatus: null,
+            lastCheckedAt: checkedAt,
+            lastError: null,
+          }),
+        );
+      }
 
       continue;
     }
 
-    // Domain is registered
-    await sendMessage(
-      env,
-      watched.user_id,
-      `🔎 Domain Availability Check
-
-🌐 ${watched.domain}
-
-❌ NOT AVAILABLE
-
-This domain is currently registered.`,
-    );
-
-    if (previousStatus !== "registered") {
-      await updateDomainStatus(
-        env,
-        watched.user_id,
-        watched.domain,
-        "registered",
+    // Domain is registered: store latest metadata and reset notified flag
+    for (const watched of watchers) {
+      statements.push(
+        prepareUpdateDomainCheck(env, {
+          userId: watched.user_id,
+          domain: watched.domain,
+          status: "registered",
+          notified: false,
+          registrar: result.registrar || null,
+          registeredAt: result.registeredAt || null,
+          expiresAt: result.expiresAt || null,
+          rdapStatus: result.rdapStatus || null,
+          lastCheckedAt: checkedAt,
+          lastError: null,
+        }),
       );
     }
   }
 
-  console.log("✅ Domain check completed.");
+  if (statements.length > 0) {
+    await env.DB.batch(statements);
+  }
+
+  console.log(
+    `✅ Domain check completed (${watchersByDomain.size} unique domain(s), ${notifiedCount} alert(s), ${errorCount} error(s)).`,
+  );
+
+  return {
+    checkedDomains: watchersByDomain.size,
+    notified: notifiedCount,
+    errors: errorCount,
+  };
 }

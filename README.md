@@ -1,87 +1,203 @@
+<div align="center">
+
 # 🌐 Domain Notifier Bot
 
-A Telegram bot that monitors domain names and notifies users when a previously registered domain becomes available.
+**Check domain availability, inspect RDAP details, and get instant Telegram alerts the moment a taken domain becomes available.**
 
-Built with **Cloudflare Workers**, **Cloudflare D1**, **Telegram Bot API**, **IANA RDAP**, and **Cron Triggers**.
+Serverless. Fast. Zero VPS required.
 
-## ✨ Features
+![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![Cloudflare D1](https://img.shields.io/badge/Cloudflare_D1-SQLite-F38020?style=flat-square&logo=cloudflare&logoColor=white)
+![Telegram Bot API](https://img.shields.io/badge/Telegram_Bot_API-26A5E4?style=flat-square&logo=telegram&logoColor=white)
+![RDAP](https://img.shields.io/badge/IANA_RDAP-Domain_Lookup-2563EB?style=flat-square)
+![Vitest](https://img.shields.io/badge/Tests-Vitest-6E9F18?style=flat-square&logo=vitest&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-111827?style=flat-square)
 
-- 🔎 Check domain availability through RDAP
-- 🌐 Support domains across different TLDs
-- 🤖 Telegram bot interface
-- 🔔 Monitor registered domains
-- 🎉 Notify users when a monitored domain becomes available
-- 🔄 Change the domain being checked
-- 💾 Persistent domain storage using Cloudflare D1
-- ⏰ Automatic domain checks every 12 hours
-- ☁️ Serverless deployment with Cloudflare Workers
-- 🔐 Telegram bot token stored as a Worker secret
-- 👥 Per-user domain monitoring
-- 🚫 No server, VPS, or `setInterval()` required
+[Use the Bot](#-for-telegram-users) · [Features](#-highlights) · [Architecture](#-architecture) · [Deploy Your Own](#-step-by-step-deployment) · [Local Testing](#-local-development--testing)
+
+</div>
 
 ---
+
+## ✨ Highlights
+
+| | Capability | What it gives you |
+| --- | --- | --- |
+| 🔎 | **Instant Availability Checks** | Type any domain directly (no `/start` needed) or send `/check example.com` |
+| 📦 | **Bulk Check** | Paste up to **5 domains** (one per line) and get one combined summary |
+| 🔍 | **Other TLD Comparison** | Compare `.com`, `.dev`, `.io`, `.net`, `.org`, and `.app` variants in one tap |
+| 📊 | **RDAP Details** | View registrar, registration date, expiry countdown, and status flags (`redemptionPeriod`, `pendingDelete`) |
+| 🎛️ | **Clean Modern UI** | Built around Telegram's `/` command menu and compact inline message options (no bulky bottom keyboard) |
+| 📋 | **Watchlist Manager** | Tap any domain in `/list` to **Re-check**, **Pause / Resume**, or **Remove** (with confirmation) |
+| 🎉 | **Smart One-Time Alerts** | Notifies once when a domain becomes free (with **Namecheap** & **Porkbun** links) and resets if registered again |
+| ⚡ | **Optimized Cron Engine** | Checks each unique domain once per 12-hour run across all users and writes updates in a single D1 batch |
+| 🔐 | **Secure & Configurable** | Optional webhook secret verification (`X-Telegram-Bot-Api-Secret-Token`) and per-user watch limit |
+
+---
+
+# 👤 For Telegram Users
+
+No technical knowledge required. Think of **Domain Notifier Bot** as a **price-drop alert for website names**.
+
+### How It Works in 3 Steps
+
+1. **Send a domain** — Just type `example.com` (links like `https://www.example.com/about` are cleaned automatically).
+2. **See status & details** — Instantly find out if it is free or registered, when it expires, and whether other extensions are free.
+3. **Tap `🔔 Notify Me`** — If it is taken, the bot watches it automatically every **12 hours** and sends you a Telegram message the moment it becomes available.
+
+### What It Looks Like in Chat
+
+```text
+You:   coolbrand.dev
+
+Bot:   ❌ Registered (Unavailable)
+
+       🌐 coolbrand.dev
+       ⏳ Expires: 2027-05-01 (⚠️ in 18d)
+       🔥 Notice: Domain is in redemption/pending delete!
+
+       [ 🔔 Notify Me ]   [ 📊 Details ]
+       [ 🔄 Re-check  ]   [ 🔍 Other TLDs ]
+       [          📋 My Domains          ]
+```
+
+And when a watched domain drops:
+
+```text
+Bot:   🎉 GOOD NEWS!
+
+       🌐 coolbrand.dev
+
+       ✅ This domain appears to be AVAILABLE now!
+       Register it before someone else does.
+
+       [ 🌐 Namecheap ]   [ 🐷 Porkbun ]
+       [        🗑️ Stop Tracking        ]
+```
+
+### Bot Commands (`/` Menu)
+
+| Command | What It Does |
+| --- | --- |
+| `/start` | Opens the quick-options menu (and clears any old v1 bottom keyboard) |
+| `/check [domain]` | Checks availability and expiry info with inline options |
+| `/watch [domain]` | Checks a domain and starts tracking it if registered |
+| `/list` | Opens your watchlist — tap any domain for its management card |
+| `/remove [domain]` | Stops tracking a domain (or opens `/list` if omitted) |
+| `/pause [domain]` | Mutes alerts for a domain without deleting it |
+| `/resume [domain]` | Re-enables alerts for a paused domain |
+| `/stats` | Shows your watchlist usage and bot monitoring stats |
+| `/help` | Displays all commands and quick tips |
+
+> **Tip:** You can skip `/check` completely — just send any domain name like `myidea.com` directly, or send up to 5 domains separated by new lines for a quick bulk check.
+
+### Inline Options Explained
+
+- **After checking a registered domain:** `🔔 Notify Me` · `📊 Details` · `🔄 Re-check` · `🔍 Other TLDs` · `📋 My Domains`
+- **After checking an available domain:** `🌐 Namecheap` · `🐷 Porkbun` · `🔄 Re-check` · `🔍 Other TLDs` · `📋 My Domains`
+- **Inside a `/list` domain card:** `🔄 Re-check` · `⏸️ Pause` / `▶️ Resume` · `🗑️ Remove` (asks for confirmation) · `⬅️ Back to List`
+
+### User FAQ
+
+<details>
+<summary><b>How often are watched domains checked?</b></summary>
+
+Every **12 hours** automatically (`00:00 UTC` and `12:00 UTC` — **5:30 AM & 5:30 PM IST**). You can also tap **Re-check** anytime on any domain card.
+</details>
+
+<details>
+<summary><b>Will the bot spam me once a domain becomes available?</b></summary>
+
+No. It sends **one** availability alert per drop. If someone else registers the domain again later, the alert flag resets automatically so you can be notified if it drops again.
+</details>
+
+<details>
+<summary><b>How many domains can I track?</b></summary>
+
+By default, up to **20 domains per user** (configurable by the bot host via `MAX_WATCHED_DOMAINS`).
+</details>
+
+<details>
+<summary><b>Why does a domain sometimes say "Couldn't check"?</b></summary>
+
+Some registries either do not publish an RDAP server in IANA's directory or temporarily throttle/time out requests. In those cases, the bot keeps your domain safely in your watchlist and tries again on the next run.
+</details>
+
+---
+
+# 🛠️ For Developers
+
+Want to self-host your own instance, study how serverless Telegram bots work, or extend the codebase? Everything runs on **Cloudflare Workers + D1** with zero external servers or always-on processes.
 
 ## 🏗️ Architecture
 
 ```text
                     Telegram User
                          │
-                         │ Telegram Message
+                         │  Message / Command / Inline Tap
                          ▼
-                ┌─────────────────────┐
-                │   Telegram Bot API  │
-                └──────────┬──────────┘
-                           │ Webhook
-                           ▼
-                ┌─────────────────────┐
-                │  Cloudflare Worker   │
-                │                     │
-                │  ├─ Telegram Logic  │
-                │  ├─ Domain Checker  │
-                │  ├─ Database Logic  │
-                │  └─ Cron Handler    │
-                └───────┬───────┬─────┘
-                        │       │
-                 D1 Database     │ RDAP
-                        │       ▼
-                        │   ┌──────────────┐
-                        │   │ IANA RDAP    │
-                        │   │ Bootstrap    │
-                        │   └──────┬───────┘
-                        │          │
-                        │          ▼
-                        │   Authoritative
-                        │   RDAP Server
-                        │
-                        ▼
-                ┌─────────────────────┐
-                │ Cloudflare D1       │
-                │                     │
-                │ watched_domains     │
-                │ user_sessions       │
-                └─────────────────────┘
-
-                         ▲
-                         │
-                    Cron Trigger
-                    Every 12 hours
+               ┌───────────────────┐
+               │ Telegram Bot API  │
+               └─────────┬─────────┘
+                         │  POST Webhook (optional secret token)
+                         ▼
+     ┌───────────────────────────────────────┐
+     │           Cloudflare Worker           │
+     │                                       │
+     │  ├─ index.js         (router & UI)    │
+     │  ├─ formatters.js    (HTML & links)   │
+     │  ├─ telegram.js      (API wrapper)    │
+     │  ├─ domainChecker.js (RDAP lookups)   │
+     │  ├─ database.js      (D1 queries)     │
+     │  └─ watcher.js       (cron checker)   │
+     └───────────┬───────────────┬───────────┘
+                 │               │
+      D1 Queries │               │ RDAP (6h cached bootstrap)
+      (& batch)  │               ▼
+                 │     ┌───────────────────┐
+                 │     │    IANA RDAP      │
+                 │     │    Bootstrap      │
+                 │     └─────────┬─────────┘
+                 │               │
+                 │               ▼
+                 │     Authoritative TLD
+                 │        RDAP Server
+                 ▼
+     ┌───────────────────────┐
+     │     Cloudflare D1     │
+     │                       │
+     │  ├─ watched_domains   │
+     │  └─ user_sessions     │
+     └───────────────────────┘
+                 ▲
+                 │  Runs every 12 hours (0 0,12 * * *)
+     ┌───────────────────────┐
+     │     Cron Trigger      │
+     └───────────────────────┘
 ```
+
+### Design Decisions Worth Knowing
+
+- **No in-memory user state:** All conversation state lives in `user_sessions` (D1), so stateless Worker cold starts never break flows.
+- **64-byte-safe `callback_data`:** Watched domain buttons pass compact integer IDs (`w:v:42`, `w:p:42`, `w:rm:42`), scoped by `user_id`. Unusually long checked domains fall back to `user_sessions`.
+- **Subrequest-friendly cron runs:** `watcher.js` groups active (`paused = 0`) rows by unique domain, checks RDAP **once per domain**, isolates per-user notification failures, and saves all updates using a single `env.DB.batch()`.
+- **Safe HTML formatting:** All user/registry strings are escaped with `escapeHtml()` to avoid MarkdownV2 parsing errors.
+- **Defensive RDAP parsing:** 6-hour in-memory bootstrap cache, 10-second request timeouts, trailing-slash normalization, and graceful fallback when registry JSON omits optional fields.
 
 ---
 
-## 🛠️ Tech Stack
+## 🧰 Tech Stack
 
-| Technology | Purpose |
-|---|---|
-| JavaScript | Application logic |
-| Cloudflare Workers | Serverless runtime |
-| Cloudflare D1 | SQLite-based persistent database |
-| Telegram Bot API | Bot communication |
-| IANA RDAP Bootstrap | Finding authoritative RDAP servers |
-| RDAP | Domain registration/availability checks |
-| Cloudflare Cron Triggers | Scheduled domain monitoring |
-| Wrangler | Cloudflare CLI and deployment |
-| Vitest | Testing |
+| Technology | Role |
+| --- | --- |
+| **JavaScript (ES Modules)** | Bot logic & modular handlers |
+| **Cloudflare Workers** | Serverless webhook + cron runtime |
+| **Cloudflare D1** | SQLite database (`watched_domains`, `user_sessions`) |
+| **Telegram Bot API** | Webhooks, `/` menu (`setMyCommands`), inline keyboards, callbacks |
+| **IANA RDAP** | Official domain availability, registrar, expiry & status lookups |
+| **Cloudflare Cron Triggers** | Scheduled background monitoring (`0 0,12 * * *`) |
+| **Wrangler v4** | Local emulation, D1 migrations, secrets, deployment |
+| **Vitest + `@cloudflare/vitest-plugin`** | Unit + Worker/D1 integration tests |
 
 ---
 
@@ -89,190 +205,67 @@ Built with **Cloudflare Workers**, **Cloudflare D1**, **Telegram Bot API**, **IA
 
 ```text
 domain-notifier-worker/
-│
+├── migrations/
+│   └── 0002_v2_features.sql    # Upgrade script for existing v1 D1 databases
 ├── src/
-│   ├── index.js
-│   ├── database.js
-│   ├── domainChecker.js
-│   ├── telegram.js
-│   └── watcher.js
-│
+│   ├── index.js                # Entry point: webhook auth, commands, callbacks, bulk check
+│   ├── database.js             # D1 queries, user scoping, stats, batched update statements
+│   ├── domainChecker.js        # IANA bootstrap cache, RDAP parser, TLD variant checker
+│   ├── formatters.js           # HTML views, expiry countdowns, relative time, registrar links
+│   ├── telegram.js             # fetch() wrapper: sendMessage, editMessageText, callbacks
+│   └── watcher.js              # Deduplicated 12h monitoring loop + batched D1 updates
 ├── test/
-│   └── index.spec.js
-│
-├── schema.sql
-├── wrangler.jsonc
+│   ├── index.spec.js           # Webhook, commands, callbacks, limit & secret tests
+│   ├── watcher.spec.js         # Deduplication, notify-once, reset & error isolation tests
+│   └── domainChecker.spec.js   # RDAP JSON parsing & TLD variant tests
+├── schema.sql                  # Full D1 schema for fresh installations
+├── wrangler.jsonc              # Worker entry point, D1 binding & cron trigger
 ├── package.json
-├── package-lock.json
-├── vitest.config.mjs
-├── .prettierrc
-├── .editorconfig
-├── .gitignore
-└── README.md
-```
-
-### Source Files
-
-#### `src/index.js`
-
-Main Cloudflare Worker entry point.
-
-Handles:
-
-- Telegram webhook requests
-- `/start`
-- domain input
-- `🔔 Notify Me`
-- `🔄 Change Domain`
-- scheduled events
-
-#### `src/database.js`
-
-Contains all D1 database operations.
-
-Handles:
-
-- user sessions
-- watched domains
-- domain status updates
-- retrieving monitored domains
-
-#### `src/domainChecker.js`
-
-Checks domain availability using RDAP.
-
-The process is:
-
-```text
-Domain
-   ↓
-Extract TLD
-   ↓
-IANA RDAP Bootstrap
-   ↓
-Find authoritative RDAP server
-   ↓
-Query /domain/{domain}
-   ↓
-HTTP 404 → Available
-HTTP 200 → Registered
-Other → Unknown/Error
-```
-
-#### `src/telegram.js`
-
-Contains the Telegram Bot API integration.
-
-The Worker communicates directly with Telegram using `fetch()`.
-
-#### `src/watcher.js`
-
-Handles scheduled monitoring.
-
-It:
-
-1. Gets all monitored domains from D1.
-2. Checks each domain through RDAP.
-3. Determines its current status.
-4. Sends a Telegram message.
-5. Updates the stored status.
-
----
-
-# 🚀 Getting Started
-
-## Prerequisites
-
-You need:
-
-- Node.js
-- npm
-- A Cloudflare account
-- A Telegram account
-- A Telegram bot
-- Wrangler CLI
-
-Check Node.js:
-
-```bash
-node --version
-```
-
-Check npm:
-
-```bash
-npm --version
+└── vitest.config.mjs
 ```
 
 ---
 
-# 1. Clone the Repository
+## ⚙️ Configuration & Secrets
+
+| Name | Type | Required | Default | Purpose |
+| --- | --- | --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Worker Secret | Yes | — | Bot token from `@BotFather` |
+| `TELEGRAM_WEBHOOK_SECRET` | Worker Secret | Recommended | *(disabled)* | Verifies `X-Telegram-Bot-Api-Secret-Token` on webhook `POST` requests (returns `401` on mismatch) |
+| `MAX_WATCHED_DOMAINS` | Worker Var | No | `20` | Maximum domains a single user can track |
+| `DB` | D1 Binding | Yes | — | Configured in `wrangler.jsonc` (`domain-notifier-db`) |
+
+---
+
+## 🚀 Step-by-Step Deployment
+
+### Prerequisites
+
+- **Node.js** & **npm**
+- A **Cloudflare** account
+- A **Telegram bot token** from `@BotFather` (`/newbot`)
+
+### 1. Clone & Install
 
 ```bash
 git clone https://github.com/igamanraj/Domain-Notifier-Bot.git
 cd Domain-Notifier-Bot
-```
-
----
-
-# 2. Install Dependencies
-
-```bash
 npm install
 ```
 
----
-
-# 3. Create a Telegram Bot
-
-Open Telegram and search for:
-
-```text
-@BotFather
-```
-
-Create a new bot using:
-
-```text
-/newbot
-```
-
-BotFather will provide a bot token.
-
-### ⚠️ Security
-
-Never commit the Telegram bot token to GitHub.
-
-Do not put it directly inside:
-
-```text
-src/
-wrangler.jsonc
-README.md
-```
-
-The token should be stored as a Cloudflare Worker secret.
-
----
-
-# 4. Create the Cloudflare D1 Database
-
-Create a D1 database:
+### 2. Create the D1 Database & Configure `wrangler.jsonc`
 
 ```bash
 npx wrangler d1 create domain-notifier-db
 ```
 
-Cloudflare will return a database ID.
-
-Add the database configuration to `wrangler.jsonc`:
+Copy the returned `database_id` into `wrangler.jsonc`:
 
 ```json
 {
   "name": "domain-notifier-worker",
   "main": "src/index.js",
   "compatibility_date": "2026-11-18",
-
   "d1_databases": [
     {
       "binding": "DB",
@@ -280,574 +273,237 @@ Add the database configuration to `wrangler.jsonc`:
       "database_id": "YOUR_DATABASE_ID"
     }
   ],
-
   "triggers": {
-    "crons": [
-      "0 0,12 * * *"
-    ]
+    "crons": ["0 0,12 * * *"]
+  },
+  "vars": {
+    "MAX_WATCHED_DOMAINS": "20"
   }
 }
 ```
 
-Replace:
+### 3. Apply the Database Schema
 
-```text
-YOUR_DATABASE_ID
-```
+- **Fresh database:**
+  ```bash
+  npx wrangler d1 execute domain-notifier-db --remote --file=./schema.sql
+  ```
+- **Upgrading an existing v1 database to v2** *(run once before deploying)*:
+  ```bash
+  npx wrangler d1 execute domain-notifier-db --remote --file=./migrations/0002_v2_features.sql
+  ```
 
-with your actual Cloudflare D1 database ID.
-
----
-
-# 5. Initialize the Database Schema
-
-The project includes:
-
-```text
-schema.sql
-```
-
-Apply it to your remote D1 database:
-
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --file=./schema.sql
-```
-
-Verify the tables:
-
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --command="SELECT name FROM sqlite_master WHERE type='table';"
-```
-
-You should see:
-
-```text
-watched_domains
-user_sessions
-```
-
----
-
-# 6. Configure the Telegram Bot Token
-
-Store the Telegram token as a Cloudflare Worker secret:
+### 4. Set Worker Secrets
 
 ```bash
 npx wrangler secret put TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET   # optional, recommended
 ```
 
-Wrangler will prompt you to enter the token.
-
-Do **not** put the token inside `wrangler.jsonc`.
-
----
-
-# 7. Deploy the Worker
-
-Deploy the Worker:
+### 5. Deploy the Worker
 
 ```bash
 npx wrangler deploy
 ```
 
-After deployment, Cloudflare will provide a Worker URL similar to:
+Note your Worker URL: `https://domain-notifier-worker.<your-subdomain>.workers.dev`.
 
-```text
-https://domain-notifier-worker.<your-subdomain>.workers.dev
-```
+### 6. Connect Telegram Webhook & Register `/` Commands
 
----
-
-# 8. Configure the Telegram Webhook
-
-Set the Telegram webhook to your deployed Worker URL.
-
-Using PowerShell:
+**PowerShell (Windows):**
 
 ```powershell
-$token=$env:TELEGRAM_BOT_TOKEN
+$token = "YOUR_TELEGRAM_BOT_TOKEN"
+$workerUrl = "https://YOUR_WORKER_URL"
 
-Invoke-RestMethod `
-  -Method Post `
+# 1. Set webhook (uncomment secret_token if you set TELEGRAM_WEBHOOK_SECRET)
+$webhookBody = @{ url = $workerUrl }
+# $webhookBody.secret_token = "YOUR_WEBHOOK_SECRET"
+
+Invoke-RestMethod -Method Post `
   -Uri ("https://api.telegram.org/bot" + $token + "/setWebhook") `
   -ContentType "application/json" `
-  -Body (@{
-      url="https://YOUR_WORKER_URL"
-  } | ConvertTo-Json)
+  -Body ($webhookBody | ConvertTo-Json)
+
+# 2. Register the / command menu
+$commandsBody = @{
+  commands = @(
+    @{ command = "start";  description = "Open menu & welcome guide" }
+    @{ command = "check";  description = "Check if a domain is available" }
+    @{ command = "watch";  description = "Track a domain for availability" }
+    @{ command = "list";   description = "View & manage tracked domains" }
+    @{ command = "remove"; description = "Stop tracking a domain" }
+    @{ command = "pause";  description = "Pause alerts for a domain" }
+    @{ command = "resume"; description = "Resume alerts for a domain" }
+    @{ command = "stats";  description = "View monitoring stats" }
+    @{ command = "help";   description = "Show commands & tips" }
+  )
+} | ConvertTo-Json -Depth 4
+
+Invoke-RestMethod -Method Post `
+  -Uri ("https://api.telegram.org/bot" + $token + "/setMyCommands") `
+  -ContentType "application/json" `
+  -Body $commandsBody
 ```
 
-Replace:
+<details>
+<summary><b>Bash / curl (macOS / Linux)</b></summary>
 
-```text
-YOUR_WORKER_URL
+```bash
+TOKEN="YOUR_TELEGRAM_BOT_TOKEN"
+WORKER_URL="https://YOUR_WORKER_URL"
+
+# 1. Set webhook (add "secret_token":"YOUR_WEBHOOK_SECRET" if enabled)
+curl -X POST "https://api.telegram.org/bot${TOKEN}/setWebhook" \
+  -H "Content-Type: application/json" \
+  -d "{\"url\":\"${WORKER_URL}\"}"
+
+# 2. Register the / command menu
+curl -X POST "https://api.telegram.org/bot${TOKEN}/setMyCommands" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "commands": [
+      {"command":"start","description":"Open menu & welcome guide"},
+      {"command":"check","description":"Check if a domain is available"},
+      {"command":"watch","description":"Track a domain for availability"},
+      {"command":"list","description":"View & manage tracked domains"},
+      {"command":"remove","description":"Stop tracking a domain"},
+      {"command":"pause","description":"Pause alerts for a domain"},
+      {"command":"resume","description":"Resume alerts for a domain"},
+      {"command":"stats","description":"View monitoring stats"},
+      {"command":"help","description":"Show commands & tips"}
+    ]
+  }'
 ```
 
-with your deployed Cloudflare Worker URL.
+</details>
 
-Telegram should return:
+### 7. Verify It's Live
 
-```text
-ok     result     description
---     ------     -----------
-True   True       Webhook was set
+```powershell
+(Invoke-RestMethod ("https://api.telegram.org/bot" + $token + "/getWebhookInfo")).result
 ```
+
+Confirm `url` matches your `workers.dev` URL and `last_error_message` is empty, then message `/start` to your bot!
 
 ---
 
-# 🤖 Using the Bot
+## 💻 Local Development & Testing
 
-Open your Telegram bot and send:
+### Run Automated Tests
 
-```text
-/start
+```bash
+npx vitest run
 ```
 
-The bot will ask for a domain.
+Covers webhook auth, command/callback flows, watch limits, inline confirmation, bulk checks, RDAP parsing, TLD variants, watcher deduplication, notify-once logic, and per-user error isolation.
 
-For example:
+### Run Locally with Real Telegram
 
-```text
-sanskargupta.dev
-```
+1. Initialize local D1 (first time only):
+   ```bash
+   npx wrangler d1 execute domain-notifier-db --local --file=./schema.sql
+   ```
+   *(If upgrading an existing local v1 DB, run `--file=./migrations/0002_v2_features.sql` instead.)*
+2. Put `TELEGRAM_BOT_TOKEN=...` inside a local `.env` file (never commit it!).
+3. **Terminal 1** — Start the local Worker:
+   ```bash
+   npx wrangler dev --port 8787
+   ```
+4. **Terminal 2** — Expose port `8787` over HTTPS (using Cloudflare Tunnel or ngrok):
+   ```bash
+   cloudflared tunnel --url http://127.0.0.1:8787
+   ```
+5. **Terminal 3** — Run `setWebhook` using the temporary `https://....trycloudflare.com` URL.
+6. Test the cron job manually anytime:
+   ```bash
+   curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled"
+   ```
 
-The bot checks the domain and returns its current status.
-
-### Registered Domain
-
-```text
-❌ Domain unavailable.
-
-🌐 example.com
-
-This domain is currently registered.
-
-What would you like to do?
-```
-
-The user can then select:
-
-```text
-🔔 Notify Me
-```
-
-The domain is stored in D1 and will be checked automatically.
-
-### Available Domain
-
-If the domain is available:
-
-```text
-🎉 Good news!
-
-🌐 example.com
-
-The domain appears to be AVAILABLE.
-```
+> Remember to point `setWebhook` back to your production `workers.dev` URL once you finish testing locally.
 
 ---
 
-# 🔔 Domain Monitoring
+## 🗄️ Database Schema
 
-When a user selects:
+### `watched_domains`
 
-```text
-🔔 Notify Me
-```
+Stores every user's watchlist and the latest RDAP snapshot.
 
-the domain is stored in the `watched_domains` table.
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | `INTEGER PRIMARY KEY` | Used in compact inline `callback_data` |
+| `user_id` | `TEXT NOT NULL` | Telegram user ID (`UNIQUE(user_id, domain)`) |
+| `username` | `TEXT` | Optional Telegram handle |
+| `domain` | `TEXT NOT NULL` | Normalized domain name |
+| `status` | `TEXT NOT NULL` | `registered` or `available` |
+| `notified` | `INTEGER NOT NULL` | `0` = not yet alerted, `1` = already alerted |
+| `paused` | `INTEGER NOT NULL` | `0` = active, `1` = paused (skipped by cron) |
+| `registrar` | `TEXT` | Parsed from RDAP vCard |
+| `registered_at` | `TEXT` | ISO registration date |
+| `expires_at` | `TEXT` | ISO expiration date |
+| `rdap_status` | `TEXT` | Comma-separated EPP/RDAP status strings |
+| `last_checked_at` | `TEXT` | ISO timestamp of most recent check |
+| `last_error` | `TEXT` | Last RDAP or delivery error (cleared on success) |
+| `created_at` / `updated_at` | `TEXT NOT NULL` | ISO timestamps |
 
-Example:
+### `user_sessions`
 
-```text
-user_id:    1570694216
-domain:     example.com
-status:     registered
-```
-
-The Worker periodically checks all monitored domains.
-
----
-
-# ⏰ Scheduled Monitoring
-
-The project uses a Cloudflare Cron Trigger:
-
-```text
-0 0,12 * * *
-```
-
-Cron schedules use UTC.
-
-For India Standard Time:
-
-```text
-00:00 UTC → 05:30 AM IST
-12:00 UTC → 05:30 PM IST
-```
-
-The scheduled Worker executes:
-
-```text
-scheduled()
-    ↓
-checkWatchedDomains()
-    ↓
-getAllWatchedDomains()
-    ↓
-checkDomain()
-    ↓
-sendMessage()
-    ↓
-updateDomainStatus()
-```
+Stores lightweight per-user state (`user_id`, `username`, `step`, `domain`, `status`, `updated_at`) for multi-step prompts and long-domain callback fallbacks.
 
 ---
 
-# 🗄️ Database
+## 🔐 Security
 
-The project uses two main D1 tables.
-
-## `watched_domains`
-
-Stores domains that users want to monitor.
-
-```sql
-CREATE TABLE IF NOT EXISTS watched_domains (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id TEXT NOT NULL,
-    username TEXT,
-    domain TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'registered',
-    notified INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    UNIQUE(user_id, domain)
-);
-```
-
-## `user_sessions`
-
-Stores the current state of each user's bot interaction.
-
-```sql
-CREATE TABLE IF NOT EXISTS user_sessions (
-    user_id TEXT PRIMARY KEY,
-    username TEXT,
-    step TEXT NOT NULL,
-    domain TEXT,
-    status TEXT,
-    updated_at TEXT NOT NULL
-);
-```
-
-Persistent sessions are important because Cloudflare Workers are serverless and should not rely on an in-memory JavaScript `Map` for user state.
+- Never commit `.env`, `.dev.vars`, `.wrangler/`, or `node_modules/`.
+- Always store `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` via `wrangler secret put`.
+- If a token is ever exposed, revoke/rotate it immediately in `@BotFather`.
+- All watched-domain queries and inline actions enforce `WHERE user_id = ?` so users can only view or modify their own domains.
 
 ---
 
-# 🔎 Domain Availability Detection
+## 🛣️ Roadmap
 
-The bot uses the IANA RDAP bootstrap registry:
+### Shipped (v2)
 
-```text
-https://data.iana.org/rdap/dns.json
-```
+- [x] Telegram `/` command menu & inline message options (removed reply keyboard)
+- [x] Direct domain input without `/start` + bulk checks (up to 5 domains)
+- [x] RDAP details parsing (registrar, registration date, expiry countdown, urgent status alerts)
+- [x] TLD variant comparison (`.com`, `.dev`, `.io`, `.net`, `.org`, `.app`)
+- [x] Direct Namecheap & Porkbun links on available domains
+- [x] `/list` domain cards with Re-check, Pause/Resume & confirmed Remove
+- [x] Deduplicated cron checks & batched D1 writes
+- [x] Optional webhook secret verification & configurable `MAX_WATCHED_DOMAINS`
+- [x] `/stats` & `/help` commands
+- [x] Vitest unit & integration test suite
 
-The TLD is extracted from the domain.
+### Future Ideas
 
-For example:
-
-```text
-example.com
-       ↓
-      com
-```
-
-The IANA bootstrap registry is used to find the appropriate authoritative RDAP server.
-
-The Worker then performs a request similar to:
-
-```text
-https://rdap-server.example/domain/example.com
-```
-
-The result is interpreted as:
-
-| RDAP Response | Bot Status |
-|---|---|
-| HTTP 404 | Available |
-| HTTP 200 | Registered |
-| Other response | Unknown |
-| Request failure | Error |
+- [ ] Automatic expiry countdown alerts (30 / 7 / 1 days before expiration)
+- [ ] Faster check cadence for domains in `redemptionPeriod` / `pendingDelete`
+- [ ] Retry with backoff for transient RDAP timeouts
+- [ ] Per-user request rate limiting
 
 ---
 
-# 🧪 Local Development
+## 🤝 Contributing
 
-Start the Worker locally:
-
-```bash
-npx wrangler dev
-```
-
-The local Worker normally runs at:
-
-```text
-http://127.0.0.1:8787
-```
-
-### Testing Cron Locally
-
-Cloudflare does not automatically trigger scheduled events during local development.
-
-Trigger one manually:
-
-```bash
-curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled"
-```
-
-You should see logs similar to:
-
-```text
-⏰ Cron triggered!
-🔎 Checking watched domains...
-📭 No watched domains.
-```
-
-If your local D1 database contains watched domains, the Worker will check them.
+1. Fork the repository and create a branch (`git checkout -b feature/my-feature`).
+2. Make your changes and run `npx vitest run`.
+3. Commit and push your branch, then open a Pull Request.
 
 ---
 
-# 🧪 Testing the Remote Database
+## 📄 License
 
-To inspect the production D1 database:
+Distributed under the **MIT License**.
 
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --command="SELECT * FROM watched_domains;"
-```
+## 👨‍💻 Author
 
-Example:
+**Aman Raidas** — [github.com/igamanraj](https://github.com/igamanraj)
 
-```text
-id | user_id | username | domain | status
-1  | 123456  | username | example.com | registered
-```
+<div align="center">
 
----
+If this project helped you, consider giving it a ⭐ on GitHub!
 
-# 🔐 Security
-
-Never commit secrets.
-
-The following files should not be committed:
-
-```text
-.env
-.dev.vars
-.wrangler/
-node_modules/
-```
-
-The repository's `.gitignore` already excludes sensitive/local files.
-
-Telegram bot tokens should be stored using Cloudflare Worker secrets:
-
-```bash
-npx wrangler secret put TELEGRAM_BOT_TOKEN
-```
-
-If a bot token is accidentally exposed, immediately revoke/rotate it through BotFather.
-
----
-
-# 📦 Deployment
-
-The normal production deployment process is:
-
-```bash
-npm install
-npx wrangler deploy
-```
-
-Cloudflare will deploy:
-
-- Worker code
-- D1 binding
-- Cron configuration
-
-The production Worker is then available through its Cloudflare Workers URL.
-
----
-
-# 🔄 Updating the Bot
-
-After making code changes:
-
-```bash
-git status
-```
-
-Review the changes.
-
-Then:
-
-```bash
-git add .
-git commit -m "describe your change"
-git push
-```
-
-Deploy the new version:
-
-```bash
-npx wrangler deploy
-```
-
----
-
-# 🧹 Useful Wrangler Commands
-
-### Start local development
-
-```bash
-npx wrangler dev
-```
-
-### Deploy
-
-```bash
-npx wrangler deploy
-```
-
-### View D1 tables
-
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --command="SELECT name FROM sqlite_master WHERE type='table';"
-```
-
-### View watched domains
-
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --command="SELECT * FROM watched_domains;"
-```
-
-### View user sessions
-
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --command="SELECT * FROM user_sessions;"
-```
-
-### Update D1 schema
-
-```bash
-npx wrangler d1 execute domain-notifier-db --remote --file=./schema.sql
-```
-
----
-
-# 📌 Current Limitations
-
-The current version intentionally keeps the bot simple.
-
-Currently implemented:
-
-- Domain checking
-- Domain monitoring
-- Scheduled checks
-- Telegram notifications
-- D1 persistence
-
-Possible future improvements include:
-
-- `/help`
-- `/list`
-- `/add`
-- `/remove`
-- Multiple domain management through Telegram commands
-- Inline keyboards
-- Configurable monitoring intervals
-- Retry handling for temporary RDAP failures
-- Rate limiting
-- Better monitoring statistics
-- Domain expiration information
-- More detailed RDAP information
-
----
-
-# 🛣️ Roadmap
-
-### Version 1.0
-
-- [x] Telegram bot
-- [x] Domain availability checking
-- [x] RDAP integration
-- [x] Cloudflare Worker
-- [x] Cloudflare D1
-- [x] Telegram webhook
-- [x] Domain monitoring
-- [x] Cron-based checking
-- [x] Telegram notifications
-
-### Future
-
-- [ ] `/help`
-- [ ] `/list`
-- [ ] `/add`
-- [ ] `/remove`
-- [ ] Multiple domains per user management
-- [ ] Inline keyboard interface
-- [ ] Better error/retry handling
-- [ ] Rate limiting
-- [ ] Monitoring dashboard
-
----
-
-# 🤝 Contributing
-
-Contributions are welcome.
-
-1. Fork the repository.
-2. Create a new branch:
-
-```bash
-git checkout -b feature/my-feature
-```
-
-3. Make your changes.
-4. Test the Worker locally.
-5. Commit your changes:
-
-```bash
-git commit -m "feat: add my feature"
-```
-
-6. Push the branch:
-
-```bash
-git push origin feature/my-feature
-```
-
-7. Open a Pull Request.
-
----
-
-# 📄 License
-
-This project is licensed under the MIT License.
-
-See the `LICENSE` file for details.
-
----
-
-# 👨‍💻 Author
-
-**Aman Raidas**
-
-GitHub:
-
-https://github.com/igamanraj
-
----
-
-## ⭐ Support
-
-If this project was useful, consider giving the repository a ⭐ on GitHub.
+</div>
